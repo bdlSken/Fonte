@@ -27,6 +27,26 @@ It is an alternative to Obtainium, with fewer features and a smaller attack surf
 your Obtainium list. Fonte has no native code, no WebView and no dynamic code loading. It is made to
 run on GrapheneOS with "Restrict dynamic code loading" (memory and storage) on.
 
+## About this fork
+
+This is a fork of [Turtlecute33/Fonte](https://github.com/Turtlecute33/Fonte) that keeps the same
+minimal structure, security model, and zero-native-code build while adding optional **Shizuku
+installation** support:
+
+- **Silent installs and updates via Shizuku**: toggle **Settings › Installer › Install with Shizuku**
+  to install new apps and update existing ones (including apps installed by another store) without
+  system package-installer prompts.
+- **Shizuku & Sui support**: works with Shizuku v11+ and Sui through an isolated AIDL `UserService`
+  that streams verified APK bytes over a `ParcelFileDescriptor` to `cmd package install` while
+  preserving installer attribution (`-i`) and Android 14+ update ownership.
+- **Same security gates**: SHA-256 verification, ABI filtering, package-name matching, pinned
+  signing certificates (with key rotation), and signed F-Droid/IzzyOnDroid index checks all run
+  identically before any Shizuku install starts.
+- **Adaptive permission banner**: when Shizuku is enabled, the home screen banner guides you to
+  grant Shizuku permission or start Shizuku instead of prompting for unknown-app-sources permission.
+
+See [CHANGELOG.md](CHANGELOG.md) for fork release history.
+
 ## Features
 
 - **Sources**: GitHub (also private repositories, with a token), GitLab (also self-hosted),
@@ -45,6 +65,8 @@ run on GrapheneOS with "Restrict dynamic code loading" (memory and storage) on.
 - **Import and export**: the Obtainium export (any version), and Fonte's own list with the pinned
   certificates.
 - **Material 3 Expressive**: your wallpaper colours, light and dark.
+- **Shizuku (optional)**: turn it on in Settings › Installer to install and update apps silently
+  without system prompts; all of Fonte's security checks still run before every install.
 
 ## Security
 
@@ -111,6 +133,8 @@ And also:
   packages"). This information stays on the phone.
 - Settings › Support has links to donate and to the developer on X and Nostr. They open in your
   browser. The app itself does not connect to these hosts.
+- Settings › Installer opens `shizuku.rikka.app` in your browser only when you tap *Get Shizuku*
+  or *Update Shizuku*.
 - A small donation card shows when you open the app: first 7 days after the install, then at most
   once each 3 months. It sends no notification and makes no request.
 
@@ -135,6 +159,16 @@ certificate as above. If the two values are correct, the APK is the official one
 select *Install anyway*.
 
 After the first start, allow Fonte to install apps when Android asks.
+
+### Fork builds (with Shizuku)
+
+Pre-built APKs for this fork are published on [bdlSken/Fonte Releases](https://github.com/bdlSken/Fonte/releases).
+Because this fork is built and signed independently from the upstream [Turtlecute33/Fonte](https://github.com/Turtlecute33/Fonte)
+releases, it uses its own signing certificate (SHA-256):
+
+```text
+e1167b2f53e06c99bf1b2bd06af00e97542ea1e668afe92b873576069fa3cafb
+```
 
 ## Build
 
@@ -220,7 +254,7 @@ adb shell cmd jobscheduler run -f app.fonte 1
 ## License
 
 Fonte is free software under the [GNU General Public License v3.0](LICENSE). It uses AndroidX,
-Jetpack Compose and Kotlin coroutines (Apache-2.0), and Material Symbols icons (Apache-2.0).
+Jetpack Compose and Kotlin coroutines (Apache-2.0), Shizuku API (Apache-2.0), and Material Symbols icons (Apache-2.0).
 
 ---
 

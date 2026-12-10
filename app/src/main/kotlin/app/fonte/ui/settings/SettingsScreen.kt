@@ -33,11 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fonte.BuildConfig
 import app.fonte.Library
 import app.fonte.app
 import app.fonte.data.Settings
+import app.fonte.install.ShizukuInstaller
 import app.fonte.ui.Bar
 import app.fonte.ui.DONATE_URL
 import app.fonte.ui.GroupItem
@@ -60,7 +62,12 @@ fun SettingsScreen(nav: Navigator) {
     val data by app.store.state.collectAsStateWithLifecycle()
     val tokenSet by app.token.isSet.collectAsStateWithLifecycle()
     val tokenRefused by app.token.refused.collectAsStateWithLifecycle()
+    val shizukuStatus by app.shizuku.status.collectAsStateWithLifecycle()
     val s = data.settings
+    LifecycleResumeEffect(Unit) {
+        app.shizuku.refresh()
+        onPauseOrDispose {}
+    }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var editingToken by rememberSaveable { mutableStateOf(false) }
@@ -122,8 +129,12 @@ fun SettingsScreen(nav: Navigator) {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                         Text("Install automatically", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "When the app is not in use. Unmetered: Wi-Fi and other networks with no data limit. " +
-                                "Apps that another store installed ask once.",
+                            if (s.shizuku) {
+                                "Through Shizuku without prompts. Unmetered: Wi-Fi and other networks with no data limit."
+                            } else {
+                                "When the app is not in use. Unmetered: Wi-Fi and other networks with no data limit. " +
+                                    "Apps that another store installed ask once."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -155,6 +166,67 @@ fun SettingsScreen(nav: Navigator) {
                             }
                         }
                     }
+                }
+            }
+
+            SectionTitle("Installer")
+            val showAction = s.shizuku && shizukuStatus != ShizukuInstaller.Status.Ready
+            val installerCount = if (showAction) 2 else 1
+            SwitchItem(
+                0,
+                installerCount,
+                "Install with Shizuku",
+                s.shizuku,
+                { v ->
+                    set { it.copy(shizuku = v) }
+                    if (v) {
+                        app.shizuku.refresh()
+                        if (shizukuStatus == ShizukuInstaller.Status.PermissionRequired) app.shizuku.requestPermission()
+                    }
+                },
+                subtitle = if (!s.shizuku) {
+                    "Install and update apps without system prompts"
+                } else {
+                    when (shizukuStatus) {
+                        ShizukuInstaller.Status.Ready -> "Connected · installs and updates run without prompts"
+                        ShizukuInstaller.Status.PermissionRequired -> "Permission needed to install apps"
+                        ShizukuInstaller.Status.NotRunning -> "Shizuku is not running"
+                        ShizukuInstaller.Status.NotInstalled -> "Shizuku is not installed"
+                        ShizukuInstaller.Status.Unsupported -> "Shizuku is too old"
+                    }
+                },
+            )
+            if (showAction) {
+                val (title, subtitle, action) = when (shizukuStatus) {
+                    ShizukuInstaller.Status.PermissionRequired -> Triple(
+                        "Grant Shizuku permission",
+                        "Allows Fonte to install apps through Shizuku",
+                        { app.shizuku.requestPermission() },
+                    )
+                    ShizukuInstaller.Status.NotRunning -> Triple(
+                        "Open Shizuku",
+                        "Start the Shizuku service, then return here",
+                        {
+                            val intent = app.shizuku.launchIntent()
+                            if (intent == null || runCatching { context.startActivity(intent) }.isFailure) {
+                                scope.launch { snackbar.showSnackbar("Could not open Shizuku") }
+                            }
+                        },
+                    )
+                    ShizukuInstaller.Status.NotInstalled -> Triple(
+                        "Get Shizuku",
+                        "shizuku.rikka.app",
+                        { openLink(context, ShizukuInstaller.SHIZUKU_URL) },
+                    )
+                    ShizukuInstaller.Status.Unsupported -> Triple(
+                        "Update Shizuku",
+                        "Shizuku v11 or newer is required",
+                        { openLink(context, ShizukuInstaller.SHIZUKU_URL) },
+                    )
+                    ShizukuInstaller.Status.Ready -> Triple("", "", {})
+                }
+                GroupItem(1, installerCount, onClick = action) {
+                    ItemRow(title, subtitle)
                 }
             }
 

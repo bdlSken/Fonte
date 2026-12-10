@@ -66,6 +66,7 @@ class Installer(
     private val store: Store,
     private val packages: Packages,
     private val notifier: Notifier,
+    private val shizuku: ShizukuInstaller,
     private val scope: CoroutineScope,
 ) {
     sealed interface Task {
@@ -149,9 +150,12 @@ class Installer(
     /** True when a session was committed; its result clears the task. */
     private suspend fun run(appId: String, file: File, background: Boolean): Boolean {
         val app = store.app(appId) ?: return false
+        val useShizuku = store.settings.shizuku
+        // Fail fast before downloading if Shizuku is selected but stopped or unauthorized.
+        if (useShizuku) shizuku.requireReady()
         // A session from an earlier process still waits until the app is not in use: no second download. Its wait
         // ends with a commit, or [onWait] gives it up.
-        if (background && app.packageName != null && sessionWaits(app.packageName)) return false
+        if (!useShizuku && background && app.packageName != null && sessionWaits(app.packageName)) return false
         val release = app.latest ?: throw IOException("No release to install")
         val archive = fetch(appId, release, file)
 
@@ -184,6 +188,26 @@ class Installer(
         val waits = background && installed != null && (installed.installer == own || installed.updateOwner == own)
         // Installing Fonte itself ends this process: the other downloads and installs go first.
         if (pkg == own) _tasks.first { t -> t.none { (id, task) -> id != appId && task !is Task.Waiting } }
+        if (useShizuku) {
+            // Drop any waiting standard sessions for this app so they do not commit later.
+            sessions[appId] = 0
+            installer.mySessions.filter { it.appPackageName == pkg }.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+            _tasks.update { it + (appId to Task.Installing) }
+            when (val result = shizuku.install(file)) {
+                ShizukuInstaller.Result.Success -> {
+                    val info = packages.refresh(pkg)
+                    val label = packages.label(pkg)
+                    record(appId, pkg, release.tag, archive.versionCode.takeIf { it > 0 } ?: info?.versionCode, newPin, label)
+                    if (background) notifier.installed(appId, label ?: app.name, info?.versionName)
+                    Log.i(TAG, "Installed via Shizuku: $pkg ${archive.versionName}")
+                    return false
+                }
+                is ShizukuInstaller.Result.Failure -> {
+                    if (result.refused) refuse(appId, release.tag)
+                    throw IOException(result.message)
+                }
+            }
+        }
         // Before the commit: its result may arrive at once and clear the task.
         _tasks.update { it + (appId to if (waits) Task.Waiting else Task.Installing) }
         val sessionId = commit(file, archive, release.tag, appId, newPin, background, waits)

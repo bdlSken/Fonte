@@ -120,6 +120,8 @@ data class Settings(
     val autoInstall: Boolean = true,
     /** Automatic installs download only on an unmetered network; checks use any network. A stored choice stays. */
     val unmeteredOnly: Boolean = true,
+    /** Install APKs through Shizuku instead of the system installer prompt. */
+    val shizuku: Boolean = false,
 )
 
 data class Data(val apps: List<TrackedApp> = emptyList(), val settings: Settings = Settings())

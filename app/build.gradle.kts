@@ -26,8 +26,8 @@ android {
         applicationId = "app.fonte"
         minSdk = 35
         targetSdk = 37
-        versionCode = 21
-        versionName = "0.1.20"
+        versionCode = 22
+        versionName = "0.1.20-shizuku.1"
     }
 
     buildTypes {
@@ -56,6 +56,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     androidResources {
@@ -96,11 +97,14 @@ androidComponents {
         signingProps?.let { props ->
             val storeFile = file(props.getProperty("storeFile"))
             val alias = props.getProperty("keyAlias")
+            val storePass = props.getProperty("storePassword")?.let { p -> providers.provider { p } }
+                ?: keychain(props.getProperty("storePasswordKeychain"))
+            val keyPass = props.getProperty("keyPassword")?.let { p -> providers.provider { p } }
+                ?: keychain(props.getProperty("keyPasswordKeychain"))
             variant.signingConfig.from(
-                keychain(props.getProperty("storePasswordKeychain"))
-                    .zip(keychain(props.getProperty("keyPasswordKeychain"))) { store, key ->
-                        SigningConfigInfo(storeFile, store, alias, key, "PKCS12")
-                    },
+                storePass.zip(keyPass) { store, key ->
+                    SigningConfigInfo(storeFile, store, alias, key, "PKCS12")
+                },
             )
         }
     }
@@ -130,6 +134,8 @@ dependencies {
     implementation(libs.navigation3.ui)
     // Installs the Compose baseline profiles on sideloaded installs: faster first start and scrolling.
     implementation(libs.profileinstaller)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.junit)

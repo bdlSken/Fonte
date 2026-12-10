@@ -178,7 +178,7 @@ class Store(dir: File, private val scope: CoroutineScope) {
         )
 
         private fun Settings.json() = JSONObject().put("background", background).put("intervalHours", intervalHours)
-            .put("autoInstall", autoInstall).put("unmeteredOnly", unmeteredOnly)
+            .put("autoInstall", autoInstall).put("unmeteredOnly", unmeteredOnly).put("shizuku", shizuku)
 
         private fun JSONObject.settings(): Settings {
             val d = Settings()
@@ -187,6 +187,7 @@ class Store(dir: File, private val scope: CoroutineScope) {
                 intervalHours = optInt("intervalHours", d.intervalHours),
                 autoInstall = optBoolean("autoInstall", d.autoInstall),
                 unmeteredOnly = optBoolean("unmeteredOnly", d.unmeteredOnly),
+                shizuku = optBoolean("shizuku", d.shizuku),
             )
         }
     }

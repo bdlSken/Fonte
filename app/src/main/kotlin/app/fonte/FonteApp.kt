@@ -18,6 +18,7 @@ import app.fonte.data.Vault
 import app.fonte.install.Installer
 import app.fonte.install.Packages
 import app.fonte.install.RepoIndex
+import app.fonte.install.ShizukuInstaller
 import app.fonte.net.Http
 import app.fonte.source.Ctx
 import app.fonte.source.Versions
@@ -62,6 +63,8 @@ class FonteApp : Application() {
         private set
     lateinit var notifier: Notifier
         private set
+    lateinit var shizuku: ShizukuInstaller
+        private set
     lateinit var installer: Installer
         private set
     lateinit var library: Library
@@ -86,7 +89,8 @@ class FonteApp : Application() {
         // One cache for checks and installs: a check of a repo leaves its index there for the install.
         val index = RepoIndex(http, File(cacheDir, "index"))
         val ctx = Ctx(http, token::toSend, Build.SUPPORTED_ABIS.toList(), index, token::refuse)
-        installer = Installer(this, http, index, token::toSend, store, packages, notifier, scope)
+        shizuku = ShizukuInstaller(this, scope)
+        installer = Installer(this, http, index, token::toSend, store, packages, notifier, shizuku, scope)
         library = Library(store, packages, ctx)
         // Off the main thread: each check result and each download step builds and sorts the list again.
         rows = combine(store.state, packages.installed, installer.tasks) { data, installed, tasks ->
@@ -98,6 +102,7 @@ class FonteApp : Application() {
             // Before the load: each install waits for the load, so this cannot delete a new download.
             installer.cleanUp()
             store.load()
+            if (store.settings.shizuku) shizuku.refresh()
             library.addSelf()
             val tracked = trackedPackages().toSet()
             packages.refresh(tracked)
@@ -165,6 +170,7 @@ class FonteApp : Application() {
         scope.launch {
             // After the start: its read of the installed packages is new, so this one is skipped.
             ready.first { it }
+            if (store.settings.shizuku) shizuku.refresh()
             val online = withContext(Dispatchers.IO) {
                 packages.refreshIfOld(trackedPackages())
                 // The first read is a Keystore operation that the first frame does not need. A token file that cannot

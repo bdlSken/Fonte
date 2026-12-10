@@ -77,6 +77,7 @@ import app.fonte.Library
 import app.fonte.Row
 import app.fonte.app
 import app.fonte.install.Installer
+import app.fonte.install.ShizukuInstaller
 import app.fonte.ui.AppIcon
 import app.fonte.ui.GroupItem
 import app.fonte.ui.IMPORT_TYPES
@@ -98,6 +99,8 @@ fun HomeScreen(nav: Navigator) {
     val context = LocalContext.current
     val app = context.app
     val rows by app.rows.collectAsStateWithLifecycle()
+    val data by app.store.state.collectAsStateWithLifecycle()
+    val shizukuStatus by app.shizuku.status.collectAsStateWithLifecycle()
     val checking by app.library.checking.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -107,6 +110,7 @@ fun HomeScreen(nav: Navigator) {
     var canInstall by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         canInstall = context.packageManager.canRequestPackageInstalls()
+        if (app.store.settings.shizuku) app.shizuku.refresh()
         onPauseOrDispose {}
     }
     LaunchedEffect(nav.sharedLink) {
@@ -217,7 +221,12 @@ fun HomeScreen(nav: Navigator) {
                             list.requestScrollToItem(0)
                         }
                     }
-                    if (!canInstall) item(key = "permission") { InstallPermission(context) }
+                    when {
+                        !data.settings.shizuku && !canInstall ->
+                            item(key = "permission") { InstallPermission(context) }
+                        data.settings.shizuku && shizukuStatus != ShizukuInstaller.Status.Ready ->
+                            item(key = "shizuku") { ShizukuBanner(context, app.shizuku, shizukuStatus, onSettings = { nav.go(Route.Settings) }) }
+                    }
                     section("Updates", updates, nav) {
                         if (updates.any { it.task == null }) {
                             TextButton(onClick = {
@@ -314,22 +323,57 @@ private fun AppItem(row: Row, index: Int, count: Int, onOpen: () -> Unit, modifi
 
 @Composable
 private fun InstallPermission(context: Context) {
+    PermissionBanner(
+        title = "Allow Fonte to install apps",
+        body = "Android needs your consent once. Without it, Fonte can check for updates but not install them.",
+        buttonText = "Allow",
+    ) {
+        runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))) }
+    }
+}
+
+@Composable
+private fun ShizukuBanner(context: Context, shizuku: ShizukuInstaller, status: ShizukuInstaller.Status, onSettings: () -> Unit) {
+    when (status) {
+        ShizukuInstaller.Status.PermissionRequired -> PermissionBanner(
+            title = "Allow Fonte in Shizuku",
+            body = "Shizuku needs your permission before Fonte can install or update apps.",
+            buttonText = "Allow",
+            onClick = shizuku::requestPermission,
+        )
+        ShizukuInstaller.Status.NotRunning -> PermissionBanner(
+            title = "Start Shizuku to install apps",
+            body = "Shizuku is turned on in Settings, but its service is not running.",
+            buttonText = "Open Shizuku",
+        ) {
+            val intent = shizuku.launchIntent()
+            if (intent == null || runCatching { context.startActivity(intent) }.isFailure) onSettings()
+        }
+        ShizukuInstaller.Status.NotInstalled -> PermissionBanner(
+            title = "Shizuku is not installed",
+            body = "Install Shizuku or turn off Shizuku in Settings to use the system installer.",
+            buttonText = "Settings",
+            onClick = onSettings,
+        )
+        ShizukuInstaller.Status.Unsupported -> PermissionBanner(
+            title = "Update Shizuku",
+            body = "Fonte needs Shizuku v11 or newer, or turn off Shizuku in Settings.",
+            buttonText = "Settings",
+            onClick = onSettings,
+        )
+        ShizukuInstaller.Status.Ready -> Unit
+    }
+}
+
+@Composable
+private fun PermissionBanner(title: String, body: String, buttonText: String, onClick: () -> Unit) {
     GroupItem(0, 1, Modifier.padding(top = 8.dp)) {
         Column(Modifier.padding(20.dp)) {
-            Text("Allow Fonte to install apps", style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
-            Text(
-                "Android needs your consent once. Without it, Fonte can check for updates but not install them.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))) }
-                },
-                shapes = ButtonDefaults.shapes(),
-            ) { Text("Allow") }
+            Button(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text(buttonText) }
         }
     }
 }
