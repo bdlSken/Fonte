@@ -169,6 +169,9 @@ class Library(private val store: Store, private val packages: Packages, private 
 
     /** Fonte is always in its own list, so that it updates itself like the other apps. Adds it when it is not there. */
     fun addSelf() {
+        if (store.apps.any { it.id == UPSTREAM_SELF.id }) {
+            store.update { d -> d.copy(apps = migrateSelf(d.apps)) }
+        }
         if (store.apps.any { it.id == SELF.id || it.packageName == SELF_PACKAGE }) return
         val app = newApp(SELF, SELF_PACKAGE, null, false, "", true, null)
         store.update { d -> if (d.apps.any { it.id == app.id }) d else d.copy(apps = d.apps + app) }
@@ -245,11 +248,33 @@ class Library(private val store: Store, private val packages: Packages, private 
         fun installErrorAfter(app: TrackedApp, latest: Release?): String? =
             app.installError.takeIf { latest != null && latest.tag == app.refusedTag }
 
-        /** Where Fonte publishes its releases, and the package of the release build. */
-        val SELF = Source(SourceKind.GitHub, "github.com", "Turtlecute33/Fonte")
+        /** Where this fork publishes its releases, the upstream repo it migrates from, and the release package name. */
+        val UPSTREAM_SELF = Source(SourceKind.GitHub, "github.com", "Turtlecute33/Fonte")
+        val SELF = Source(SourceKind.GitHub, "github.com", "bdlSken/Fonte")
         const val SELF_PACKAGE = "app.fonte"
 
         fun isSelf(app: TrackedApp) = app.id == SELF.id
+
+        /** Replaces an upstream self-update entry with this fork's entry, dropping it if already present. */
+        fun migrateSelf(apps: List<TrackedApp>): List<TrackedApp> {
+            val hasFork = apps.any { it.id == SELF.id }
+            return apps.mapNotNull { app ->
+                when {
+                    app.id != UPSTREAM_SELF.id -> app
+                    hasFork -> null
+                    else -> app.copy(
+                        id = SELF.id,
+                        source = SELF,
+                        latest = null,
+                        etag = null,
+                        checkedAt = 0,
+                        error = null,
+                        refusedTag = null,
+                        installError = null,
+                    )
+                }
+            }
+        }
 
         /**
          * User text for an error: Fonte's own message (at most [MAX_TEXT] characters), one fixed text for parser errors

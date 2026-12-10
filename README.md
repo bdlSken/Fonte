@@ -44,6 +44,9 @@ installation** support:
   identically before any Shizuku install starts.
 - **Adaptive permission banner**: when Shizuku is enabled, the home screen banner guides you to
   grant Shizuku permission or start Shizuku instead of prompting for unknown-app-sources permission.
+- **Fork self-updates**: Fonte's built-in self-update entry points to `bdlSken/Fonte` (and migrates
+  existing upstream self-update entries automatically) so fork builds signed with this fork's key
+  can update in place.
 
 See [CHANGELOG.md](CHANGELOG.md) for fork release history.
 

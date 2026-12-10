@@ -26,8 +26,8 @@ android {
         applicationId = "app.fonte"
         minSdk = 35
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.1.20-shizuku.1"
+        versionCode = 23
+        versionName = "0.1.20-shizuku.2"
     }
 
     buildTypes {

@@ -1,14 +1,19 @@
 package app.fonte
 
+import app.fonte.data.Asset
 import app.fonte.data.Data
+import app.fonte.data.Release
 import app.fonte.data.Settings
 import app.fonte.data.Store
+import app.fonte.data.TrackedApp
 import app.fonte.install.ShizukuInstaller
 import app.fonte.install.ShizukuInstaller.Result
+import app.fonte.source.Versions
 import org.json.JSONObject
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ShizukuTest {
@@ -59,5 +64,47 @@ class ShizukuTest {
 
         val legacy = JSONObject().put("version", 2).put("settings", JSONObject().put("background", true))
         assertFalse(Store.decode(legacy).settings.shizuku)
+    }
+
+    @Test fun selfUpdatePointsToForkAndMigratesUpstreamEntry() {
+        assertEquals("github.com", Library.SELF.host)
+        assertEquals("bdlSken/Fonte", Library.SELF.path)
+
+        val staleRelease = Release("v0.1.20", "0.1.20", assets = listOf(Asset("a.apk", "https://github.com/a.apk")))
+        val upstream = TrackedApp(
+            id = Library.UPSTREAM_SELF.id,
+            source = Library.UPSTREAM_SELF,
+            name = "Fonte",
+            packageName = Library.SELF_PACKAGE,
+            cert = "a".repeat(64),
+            autoUpdate = false,
+            latest = staleRelease,
+            etag = "\"etag\"",
+            checkedAt = 1234L,
+            error = "Old error",
+            refusedTag = "v0.1.20",
+            installError = "Old install error",
+        )
+        val migrated = Library.migrateSelf(listOf(upstream))
+        assertEquals(1, migrated.size)
+        val entry = migrated.single()
+        assertEquals(Library.SELF.id, entry.id)
+        assertEquals(Library.SELF, entry.source)
+        assertEquals("a".repeat(64), entry.cert)
+        assertFalse(entry.autoUpdate)
+        assertNull(entry.latest)
+        assertNull(entry.etag)
+        assertEquals(0L, entry.checkedAt)
+        assertNull(entry.error)
+        assertNull(entry.refusedTag)
+        assertNull(entry.installError)
+
+        val fork = upstream.copy(id = Library.SELF.id, source = Library.SELF)
+        assertEquals(listOf(fork), Library.migrateSelf(listOf(upstream, fork)))
+    }
+
+    @Test fun forkVersionTagsOrderNewerThanPrevious() {
+        assertTrue(Versions.compare("0.1.20-shizuku.2", "0.1.20-shizuku.1") > 0)
+        assertTrue(Versions.compare("0.1.21-shizuku.1", "0.1.20-shizuku.2") > 0)
     }
 }

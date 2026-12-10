@@ -2,6 +2,12 @@
 
 All notable changes in this fork of [Turtlecute33/Fonte](https://github.com/Turtlecute33/Fonte) are documented here.
 
+## [v0.1.20-shizuku.2] - 2026-12-10
+
+### Changed
+- Pointed Fonte's built-in self-update source (`Library.SELF`) to `bdlSken/Fonte` so fork builds update from this repository instead of upstream `Turtlecute33/Fonte`.
+- Automatically migrates an existing `Turtlecute33/Fonte` self-update entry (from `v0.1.20-shizuku.1` or an adopted install) to `bdlSken/Fonte` on startup, preserving options and pinned certificates.
+
 ## [v0.1.20-shizuku.1] - 2026-12-10
 
 Based on upstream [Fonte 0.1.20](https://github.com/Turtlecute33/Fonte/releases/tag/v0.1.20).
